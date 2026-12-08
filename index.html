@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Şarkı Bulucu</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: linear-gradient(135deg, #1e1b4b, #312e81);
+            color: #fff;
+            min-height: 100vh;
+            padding: 30px 15px 170px;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 2rem;
+        }
+
+        .arama {
+            display: flex;
+            gap: 10px;
+            max-width: 650px;
+            margin: 0 auto 25px;
+        }
+
+        .arama input {
+            flex: 1;
+            padding: 12px 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        .arama button {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 10px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+        #araBtn {
+            background: #f59e0b;
+            color: #1e1b4b;
+        }
+
+        #araBtn:hover {
+            background: #fbbf24;
+        }
+
+        #favBtn {
+            background: rgba(255, 255, 255, 0.15);
+            color: #fff;
+        }
+
+        #favBtn:hover {
+            background: rgba(255, 255, 255, 0.28);
+        }
+
+        #durum {
+            text-align: center;
+            margin-bottom: 15px;
+            color: #c7d2fe;
+        }
+
+        #liste {
+            max-width: 700px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .sarki {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            background: rgba(255, 255, 255, 0.08);
+            padding: 10px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .sarki:hover {
+            background: rgba(255, 255, 255, 0.18);
+        }
+
+        .sarki.aktif {
+            background: rgba(245, 158, 11, 0.35);
+        }
+
+        .sarki img {
+            width: 60px;
+            height: 60px;
+            border-radius: 8px;
+        }
+
+        .bilgi {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .bilgi .ad {
+            font-weight: bold;
+        }
+
+        .bilgi .album {
+            font-size: 0.85rem;
+            color: #c7d2fe;
+        }
+
+        .sarki a {
+            color: #fca5a5;
+            font-size: 0.8rem;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .sarki a:hover {
+            text-decoration: underline;
+        }
+
+        .yildiz {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 1.5rem;
+            color: #fbbf24;
+            transition: transform 0.15s;
+        }
+
+        .yildiz:hover {
+            transform: scale(1.25);
+        }
+
+        /* Alttaki oynatıcı */
+        #oynatici {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #0f0d2e;
+            padding: 12px 15px;
+            display: none;
+            align-items: center;
+            gap: 15px;
+            justify-content: center;
+            box-shadow: 0 -4px 15px rgba(0, 0, 0, 0.4);
+            z-index: 10;
+        }
+
+        #oynatici img {
+            width: 55px;
+            height: 55px;
+            border-radius: 8px;
+        }
+
+        .calan {
+            min-width: 0;
+            max-width: 220px;
+        }
+
+        #calanAd {
+            font-weight: bold;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #calanSanatci {
+            font-size: 0.85rem;
+            color: #c7d2fe;
+        }
+
+        .kontroller {
+            display: flex;
+            gap: 6px;
+        }
+
+        .kontroller button {
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+            border: none;
+            border-radius: 50%;
+            width: 42px;
+            height: 42px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .kontroller button:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        .kontroller button.acik {
+            background: #f59e0b;
+        }
+
+        /* 📝 Sözler paneli */
+        #sozPaneli {
+            position: fixed;
+            right: 20px;
+            bottom: 100px;
+            width: 380px;
+            max-height: 60vh;
+            background: #0f0d2e;
+            border-radius: 14px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            z-index: 20;
+        }
+
+        #sozPaneli.acik {
+            display: flex;
+        }
+
+        .soz-baslik {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 15px;
+            background: rgba(255, 255, 255, 0.07);
+        }
+
+        #sozBaslik {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #sozKapat {
+            background: none;
+            border: none;
+            color: #fff;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+
+        #sozMetni {
+            padding: 15px 18px;
+            overflow-y: auto;
+            white-space: pre-line;
+            line-height: 1.7;
+            color: #e0e7ff;
+        }
+
+        /* 📱 Telefon görünümü */
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 1.5rem;
+            }
+
+            .arama {
+                flex-wrap: wrap;
+            }
+
+            .arama input {
+                flex-basis: 100%;
+            }
+
+            .arama button {
+                flex: 1;
+            }
+
+            .sarki {
+                gap: 10px;
+            }
+
+            .sarki img {
+                width: 48px;
+                height: 48px;
+            }
+
+            .sarki a {
+                display: none;
+            }
+
+            #oynatici {
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+
+            #oynatici img {
+                width: 45px;
+                height: 45px;
+            }
+
+            .calan {
+                flex: 1;
+                max-width: none;
+            }
+
+            #ses {
+                width: 100%;
+            }
+
+            #sozPaneli {
+                left: 10px;
+                right: 10px;
+                width: auto;
+                bottom: 175px;
+                max-height: 50vh;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🎵 Şarkı Bulucu</h1>
+
+    <div class="arama">
+        <input type="text" id="sanatciInput" placeholder="Sanatçı adı yaz (ör. Tarkan)">
+        <button id="araBtn">Ara</button>
+        <button id="favBtn">⭐ Favorilerim</button>
+    </div>
+
+    <p id="durum"></p>
+    <div id="liste"></div>
+
+    <!-- Sözler paneli -->
+    <div id="sozPaneli">
+        <div class="soz-baslik">
+            <strong id="sozBaslik">📝 Şarkı Sözleri</strong>
+            <button id="sozKapat" title="Kapat">✕</button>
+        </div>
+        <div id="sozMetni"></div>
+    </div>
+
+    <div id="oynatici">
+        <img id="calanResim" src="" alt="">
+        <div class="calan">
+            <div id="calanAd"></div>
+            <div id="calanSanatci"></div>
+        </div>
+        <div class="kontroller">
+            <button id="oncekiBtn" title="Önceki">⏮</button>
+            <button id="sonrakiBtn" title="Sonraki">⏭</button>
+            <button id="karisikBtn" title="Karışık çal">🔀</button>
+            <button id="sozBtn" class="acik" title="Sözleri göster/gizle">📝</button>
+        </div>
+        <audio id="ses" controls></audio>
+    </div>
+
+    <script>
+        // 1) HTML elemanlarını yakala
+        const input = document.getElementById("sanatciInput");
+        const araBtn = document.getElementById("araBtn");
+        const favBtn = document.getElementById("favBtn");
+        const durum = document.getElementById("durum");
+        const liste = document.getElementById("liste");
+        const oynatici = document.getElementById("oynatici");
+        const ses = document.getElementById("ses");
+        const oncekiBtn = document.getElementById("oncekiBtn");
+        const sonrakiBtn = document.getElementById("sonrakiBtn");
+        const karisikBtn = document.getElementById("karisikBtn");
+        const sozBtn = document.getElementById("sozBtn");
+        const sozPaneli = document.getElementById("sozPaneli");
+        const sozBaslik = document.getElementById("sozBaslik");
+        const sozMetni = document.getElementById("sozMetni");
+        const sozKapat = document.getElementById("sozKapat");
+
+        let karisik = false;   // karışık çalma açık mı?
+        let sozAcik = true;    // sözler paneli gösterilsin mi?
+        let sozIstekNo = 0;    // en son hangi şarkının sözünü istedik?
+
+        // 2) Favoriler: tarayıcı hafızasında (localStorage) saklanır
+        let favoriler = favorileriYukle();
+        let favoriGorunumu = false;
+
+        function favorileriYukle() {
+            try {
+                return JSON.parse(localStorage.getItem("favoriler")) || [];
+            } catch {
+                return [];
+            }
+        }
+
+        function favorileriKaydet() {
+            try {
+                localStorage.setItem("favoriler", JSON.stringify(favoriler));
+            } catch { }
+        }
+
+        function favorideMi(s) {
+            return favoriler.some(f => f.trackId === s.trackId);
+        }
+
+        function favoriDegistir(s) {
+            if (favorideMi(s)) {
+                favoriler = favoriler.filter(f => f.trackId !== s.trackId);
+            } else {
+                favoriler.push({
+                    trackId: s.trackId,
+                    trackName: s.trackName,
+                    artistName: s.artistName,
+                    collectionName: s.collectionName,
+                    artworkUrl100: s.artworkUrl100,
+                    previewUrl: s.previewUrl
+                });
+            }
+            favorileriKaydet();
+        }
+
+        // 3) iTunes'tan şarkıları ara
+        async function sarkiAra() {
+            const sanatci = input.value.trim();
+            if (sanatci === "") {
+                durum.textContent = "Lütfen bir sanatçı adı yaz.";
+                return;
+            }
+
+            favoriGorunumu = false;
+            durum.textContent = "Aranıyor...";
+            liste.innerHTML = "";
+
+            const url = "https://itunes.apple.com/search?term="
+                + encodeURIComponent(sanatci)
+                + "&entity=song&attribute=artistTerm&limit=200&country=TR";
+
+            try {
+                const cevap = await fetch(url);
+                const veri = await cevap.json();
+
+                const gorulen = new Set();
+                const sarkilar = veri.results.filter(s => {
+                    const anahtar = s.trackName.toLowerCase();
+                    if (gorulen.has(anahtar)) return false;
+                    gorulen.add(anahtar);
+                    return true;
+                });
+
+                if (sarkilar.length === 0) {
+                    durum.textContent = "Şarkı bulunamadı.";
+                    return;
+                }
+
+                durum.textContent = sarkilar.length + " şarkı bulundu. Dinlemek için tıkla.";
+                sarkilar.forEach(s => liste.appendChild(sarkiKarti(s)));
+            } catch (hata) {
+                durum.textContent = "Bir hata oluştu, internet bağlantını kontrol et.";
+                console.error(hata);
+            }
+        }
+
+        // 4) Favori listesini göster
+        function favorileriGoster() {
+            favoriGorunumu = true;
+            liste.innerHTML = "";
+
+            if (favoriler.length === 0) {
+                durum.textContent = "Henüz favori şarkın yok. Şarkıların yanındaki ☆ işaretine tıkla.";
+                return;
+            }
+
+            durum.textContent = "⭐ " + favoriler.length + " favori şarkın var.";
+            favoriler.forEach(s => liste.appendChild(sarkiKarti(s)));
+        }
+
+        // 5) Tek bir şarkı için kart oluştur
+        function sarkiKarti(s) {
+            const div = document.createElement("div");
+            div.className = "sarki";
+
+            const youtubeLink = "https://www.youtube.com/results?search_query="
+                + encodeURIComponent(s.artistName + " " + s.trackName);
+
+            div.innerHTML = `
+      <img src="${s.artworkUrl100}" alt="">
+      <div class="bilgi">
+        <div class="ad">${s.trackName}</div>
+        <div class="album">${s.artistName} • ${s.collectionName || ""}</div>
+      </div>
+      <a href="${youtubeLink}" target="_blank">▶ Tamamını dinle</a>
+      <button class="yildiz" title="Favorilere ekle/çıkar">${favorideMi(s) ? "★" : "☆"}</button>
+    `;
+
+            div.querySelector("a").addEventListener("click", e => e.stopPropagation());
+
+            const yildiz = div.querySelector(".yildiz");
+            yildiz.addEventListener("click", e => {
+                e.stopPropagation();
+                favoriDegistir(s);
+                yildiz.textContent = favorideMi(s) ? "★" : "☆";
+                if (favoriGorunumu) favorileriGoster();
+            });
+
+            div.addEventListener("click", () => sarkiCal(s, div));
+            return div;
+        }
+
+        // 6) Tıklanan şarkıyı çal
+        function sarkiCal(s, div) {
+            document.querySelectorAll(".sarki").forEach(k => k.classList.remove("aktif"));
+            div.classList.add("aktif");
+
+            document.getElementById("calanResim").src = s.artworkUrl100;
+            document.getElementById("calanAd").textContent = s.trackName;
+            document.getElementById("calanSanatci").textContent = s.artistName;
+            oynatici.style.display = "flex";
+
+            ses.src = s.previewUrl;
+            ses.play();
+
+            sozleriGetir(s);
+        }
+
+        // 7) 📝 Şarkı sözlerini LRCLIB'den getir
+        async function sozleriGetir(s) {
+            const buIstek = ++sozIstekNo; // hızlı tıklamalarda eski cevap yenisinin üstüne yazmasın
+
+            sozBaslik.textContent = "📝 " + s.trackName;
+            sozMetni.textContent = "Sözler aranıyor...";
+            sozMetni.scrollTop = 0;
+            sozPaneliniGuncelle();
+
+            // "Şımarık (Remix)" gibi adlardaki parantezli kısmı at, daha iyi eşleşsin
+            const temizAd = s.trackName.replace(/\s*[\(\[].*?[\)\]]\s*/g, " ").trim();
+
+            const url = "https://lrclib.net/api/search?track_name="
+                + encodeURIComponent(temizAd)
+                + "&artist_name=" + encodeURIComponent(s.artistName);
+
+            try {
+                const cevap = await fetch(url);
+                const sonuclar = await cevap.json();
+
+                if (buIstek !== sozIstekNo) return; // bu arada başka şarkıya geçildi
+
+                const bulunan = sonuclar.find(r => r.plainLyrics);
+
+                if (bulunan) {
+                    sozMetni.textContent = bulunan.plainLyrics;
+                } else if (sonuclar.some(r => r.instrumental)) {
+                    sozMetni.textContent = "🎼 Bu şarkı enstrümantal, sözü yok.";
+                } else {
+                    sozMetni.textContent = "😔 Bu şarkının sözleri bulunamadı.";
+                }
+            } catch (hata) {
+                if (buIstek === sozIstekNo) {
+                    sozMetni.textContent = "Sözler yüklenirken bir hata oluştu.";
+                }
+                console.error(hata);
+            }
+        }
+
+        function sozPaneliniGuncelle() {
+            sozPaneli.classList.toggle("acik", sozAcik);
+            sozBtn.classList.toggle("acik", sozAcik);
+        }
+
+        sozBtn.addEventListener("click", () => {
+            sozAcik = !sozAcik;
+            sozPaneliniGuncelle();
+        });
+
+        sozKapat.addEventListener("click", () => {
+            sozAcik = false;
+            sozPaneliniGuncelle();
+        });
+
+        // 8) Önceki / sonraki / karışık
+        function kartiCal(kart) {
+            if (!kart) return;
+            kart.click();
+            kart.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+
+        function sonrakiCal() {
+            const kartlar = Array.from(liste.children);
+            if (kartlar.length === 0) return;
+            const aktif = document.querySelector(".sarki.aktif");
+
+            if (karisik && kartlar.length > 1) {
+                let rastgele;
+                do {
+                    rastgele = kartlar[Math.floor(Math.random() * kartlar.length)];
+                } while (rastgele === aktif);
+                kartiCal(rastgele);
+            } else if (aktif) {
+                kartiCal(aktif.nextElementSibling);
+            } else {
+                kartiCal(kartlar[0]);
+            }
+        }
+
+        function oncekiCal() {
+            const aktif = document.querySelector(".sarki.aktif");
+            if (aktif) kartiCal(aktif.previousElementSibling);
+        }
+
+        sonrakiBtn.addEventListener("click", sonrakiCal);
+        oncekiBtn.addEventListener("click", oncekiCal);
+        karisikBtn.addEventListener("click", () => {
+            karisik = !karisik;
+            karisikBtn.classList.toggle("acik", karisik);
+        });
+
+        ses.addEventListener("ended", sonrakiCal);
+
+        // 9) Düğmeler ve Enter tuşu
+        araBtn.addEventListener("click", sarkiAra);
+        favBtn.addEventListener("click", favorileriGoster);
+        input.addEventListener("keydown", e => {
+            if (e.key === "Enter") sarkiAra();
+        });
+    </script>
+
+</body>
+
+</html>

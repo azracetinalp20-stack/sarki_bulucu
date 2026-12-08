@@ -122,17 +122,6 @@
             color: #c7d2fe;
         }
 
-        .sarki a {
-            color: #fca5a5;
-            font-size: 0.8rem;
-            text-decoration: none;
-            white-space: nowrap;
-        }
-
-        .sarki a:hover {
-            text-decoration: underline;
-        }
-
         .yildiz {
             background: none;
             border: none;
@@ -146,7 +135,7 @@
             transform: scale(1.25);
         }
 
-        /* Alttaki oynatıcı */
+        /* Alttaki oynatıcı çubuğu */
         #oynatici {
             position: fixed;
             bottom: 0;
@@ -170,7 +159,7 @@
 
         .calan {
             min-width: 0;
-            max-width: 220px;
+            max-width: 240px;
         }
 
         #calanAd {
@@ -183,6 +172,12 @@
         #calanSanatci {
             font-size: 0.85rem;
             color: #c7d2fe;
+        }
+
+        #kaynak {
+            font-size: 0.75rem;
+            color: #fbbf24;
+            margin-top: 2px;
         }
 
         .kontroller {
@@ -210,7 +205,35 @@
             background: #f59e0b;
         }
 
-        /* 📝 Sözler paneli */
+        #ses {
+            display: none;
+        }
+
+        /* 📺 YouTube video kutusu (sol alt) */
+        #videoKutusu {
+            position: fixed;
+            left: 20px;
+            bottom: 100px;
+            width: 356px;
+            height: 200px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+            background: #000;
+            display: none;
+            z-index: 20;
+        }
+
+        #videoKutusu.acik {
+            display: block;
+        }
+
+        #videoKutusu iframe {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 📝 Sözler paneli (sağ alt) */
         #sozPaneli {
             position: fixed;
             right: 20px;
@@ -288,10 +311,6 @@
                 height: 48px;
             }
 
-            .sarki a {
-                display: none;
-            }
-
             #oynatici {
                 flex-wrap: wrap;
                 gap: 10px;
@@ -311,12 +330,20 @@
                 width: 100%;
             }
 
+            #videoKutusu {
+                left: 10px;
+                right: 10px;
+                width: auto;
+                bottom: 130px;
+                height: 200px;
+            }
+
             #sozPaneli {
                 left: 10px;
                 right: 10px;
                 width: auto;
-                bottom: 175px;
-                max-height: 50vh;
+                bottom: 340px;
+                max-height: 30vh;
             }
         }
     </style>
@@ -335,6 +362,11 @@
     <p id="durum"></p>
     <div id="liste"></div>
 
+    <!-- YouTube oynatıcısı buraya yerleşecek -->
+    <div id="videoKutusu">
+        <div id="ytPlayer"></div>
+    </div>
+
     <!-- Sözler paneli -->
     <div id="sozPaneli">
         <div class="soz-baslik">
@@ -349,6 +381,7 @@
         <div class="calan">
             <div id="calanAd"></div>
             <div id="calanSanatci"></div>
+            <div id="kaynak"></div>
         </div>
         <div class="kontroller">
             <button id="oncekiBtn" title="Önceki">⏮</button>
@@ -359,7 +392,13 @@
         <audio id="ses" controls></audio>
     </div>
 
+    <!-- YouTube IFrame API -->
+    <script src="https://www.youtube.com/iframe_api"></script>
+
     <script>
+        // 🔑 YouTube API anahtarını buraya yaz
+        const YOUTUBE_API_KEY = "BURAYA_API_ANAHTARINI_YAZ";
+
         // 1) HTML elemanlarını yakala
         const input = document.getElementById("sanatciInput");
         const araBtn = document.getElementById("araBtn");
@@ -368,6 +407,8 @@
         const liste = document.getElementById("liste");
         const oynatici = document.getElementById("oynatici");
         const ses = document.getElementById("ses");
+        const kaynak = document.getElementById("kaynak");
+        const videoKutusu = document.getElementById("videoKutusu");
         const oncekiBtn = document.getElementById("oncekiBtn");
         const sonrakiBtn = document.getElementById("sonrakiBtn");
         const karisikBtn = document.getElementById("karisikBtn");
@@ -377,11 +418,93 @@
         const sozMetni = document.getElementById("sozMetni");
         const sozKapat = document.getElementById("sozKapat");
 
-        let karisik = false;   // karışık çalma açık mı?
-        let sozAcik = true;    // sözler paneli gösterilsin mi?
-        let sozIstekNo = 0;    // en son hangi şarkının sözünü istedik?
+        let karisik = false;
+        let sozAcik = true;
+        let sozIstekNo = 0;
+        let calmaNo = 0;          // en son hangi şarkıya tıklandı?
+        let suankiSarki = null;
 
-        // 2) Favoriler: tarayıcı hafızasında (localStorage) saklanır
+        // 2) YouTube oynatıcısı
+        let ytPlayer = null;
+        let ytHazir = false;
+        let bekleyenVideo = null;  // oynatıcı hazır olmadan tıklanırsa
+        let adaylar = [];          // bulunan video id'leri
+        let adayIndex = 0;
+        const videoOnbellek = {};  // aynı şarkı için tekrar arama yapmayalım (kota tasarrufu)
+
+        // YouTube'un kütüphanesi yüklenince bu fonksiyonu kendisi çağırır
+        window.onYouTubeIframeAPIReady = function () {
+            ytPlayer = new YT.Player("ytPlayer", {
+                width: "356",
+                height: "200",
+                playerVars: { playsinline: 1, rel: 0 },
+                events: {
+                    onReady: () => {
+                        ytHazir = true;
+                        if (bekleyenVideo) {
+                            ytPlayer.loadVideoById(bekleyenVideo);
+                            bekleyenVideo = null;
+                        }
+                    },
+                    onStateChange: e => {
+                        if (e.data === YT.PlayerState.ENDED) sonrakiCal();
+                    },
+                    // Video başka sitelerde oynatılamıyorsa sıradaki adayı dene
+                    onError: () => sonrakiAdayiDene()
+                }
+            });
+        };
+
+        function videoOynat(id) {
+            if (ytHazir) ytPlayer.loadVideoById(id);
+            else bekleyenVideo = id;
+        }
+
+        async function youtubeAra(s) {
+            if (videoOnbellek[s.trackId]) return videoOnbellek[s.trackId];
+
+            const sorgu = s.artistName + " " + s.trackName + " official audio";
+            const url = "https://www.googleapis.com/youtube/v3/search"
+                + "?part=snippet&type=video&videoEmbeddable=true&maxResults=5"
+                + "&q=" + encodeURIComponent(sorgu)
+                + "&key=" + YOUTUBE_API_KEY;
+
+            const cevap = await fetch(url);
+            const veri = await cevap.json();
+            if (veri.error) throw new Error(veri.error.message);
+
+            const idler = (veri.items || []).map(i => i.id.videoId);
+            videoOnbellek[s.trackId] = idler;
+            return idler;
+        }
+
+        function sonrakiAdayiDene() {
+            adayIndex++;
+            if (adayIndex < adaylar.length) {
+                videoOynat(adaylar[adayIndex]);
+            } else if (suankiSarki) {
+                onizlemeCal(suankiSarki); // hiçbiri olmadıysa 30 sn önizlemeye dön
+            }
+        }
+
+        // YouTube olmazsa yedek: iTunes'un 30 sn önizlemesi
+        function onizlemeCal(s) {
+            if (ytHazir) ytPlayer.stopVideo();
+            videoKutusu.classList.remove("acik");
+            ses.style.display = "block";
+            ses.src = s.previewUrl;
+            ses.play();
+            kaynak.textContent = "⏱ 30 sn önizleme";
+        }
+
+        function youtubeModu() {
+            ses.pause();
+            ses.style.display = "none";
+            videoKutusu.classList.add("acik");
+            kaynak.textContent = "▶ YouTube • tam şarkı";
+        }
+
+        // 3) Favoriler
         let favoriler = favorileriYukle();
         let favoriGorunumu = false;
 
@@ -419,7 +542,7 @@
             favorileriKaydet();
         }
 
-        // 3) iTunes'tan şarkıları ara
+        // 4) iTunes'tan şarkıları ara
         async function sarkiAra() {
             const sanatci = input.value.trim();
             if (sanatci === "") {
@@ -460,7 +583,7 @@
             }
         }
 
-        // 4) Favori listesini göster
+        // 5) Favori listesini göster
         function favorileriGoster() {
             favoriGorunumu = true;
             liste.innerHTML = "";
@@ -474,13 +597,10 @@
             favoriler.forEach(s => liste.appendChild(sarkiKarti(s)));
         }
 
-        // 5) Tek bir şarkı için kart oluştur
+        // 6) Tek bir şarkı için kart oluştur
         function sarkiKarti(s) {
             const div = document.createElement("div");
             div.className = "sarki";
-
-            const youtubeLink = "https://www.youtube.com/results?search_query="
-                + encodeURIComponent(s.artistName + " " + s.trackName);
 
             div.innerHTML = `
       <img src="${s.artworkUrl100}" alt="">
@@ -488,11 +608,8 @@
         <div class="ad">${s.trackName}</div>
         <div class="album">${s.artistName} • ${s.collectionName || ""}</div>
       </div>
-      <a href="${youtubeLink}" target="_blank">▶ Tamamını dinle</a>
       <button class="yildiz" title="Favorilere ekle/çıkar">${favorideMi(s) ? "★" : "☆"}</button>
     `;
-
-            div.querySelector("a").addEventListener("click", e => e.stopPropagation());
 
             const yildiz = div.querySelector(".yildiz");
             yildiz.addEventListener("click", e => {
@@ -506,8 +623,11 @@
             return div;
         }
 
-        // 6) Tıklanan şarkıyı çal
-        function sarkiCal(s, div) {
+        // 7) Tıklanan şarkıyı çal (önce YouTube, olmazsa önizleme)
+        async function sarkiCal(s, div) {
+            const buCalma = ++calmaNo;
+            suankiSarki = s;
+
             document.querySelectorAll(".sarki").forEach(k => k.classList.remove("aktif"));
             div.classList.add("aktif");
 
@@ -516,22 +636,44 @@
             document.getElementById("calanSanatci").textContent = s.artistName;
             oynatici.style.display = "flex";
 
-            ses.src = s.previewUrl;
-            ses.play();
-
             sozleriGetir(s);
+
+            // Anahtar girilmemişse doğrudan önizleme çal
+            if (!YOUTUBE_API_KEY || YOUTUBE_API_KEY.startsWith("BURAYA")) {
+                onizlemeCal(s);
+                return;
+            }
+
+            kaynak.textContent = "🔎 YouTube'da aranıyor...";
+
+            try {
+                const idler = await youtubeAra(s);
+                if (buCalma !== calmaNo) return; // bu arada başka şarkıya tıklandı
+
+                if (idler.length === 0) {
+                    onizlemeCal(s);
+                    return;
+                }
+
+                adaylar = idler;
+                adayIndex = 0;
+                youtubeModu();
+                videoOynat(adaylar[0]);
+            } catch (hata) {
+                console.error("YouTube hatası:", hata);
+                if (buCalma === calmaNo) onizlemeCal(s);
+            }
         }
 
-        // 7) 📝 Şarkı sözlerini LRCLIB'den getir
+        // 8) 📝 Şarkı sözlerini LRCLIB'den getir
         async function sozleriGetir(s) {
-            const buIstek = ++sozIstekNo; // hızlı tıklamalarda eski cevap yenisinin üstüne yazmasın
+            const buIstek = ++sozIstekNo;
 
             sozBaslik.textContent = "📝 " + s.trackName;
             sozMetni.textContent = "Sözler aranıyor...";
             sozMetni.scrollTop = 0;
             sozPaneliniGuncelle();
 
-            // "Şımarık (Remix)" gibi adlardaki parantezli kısmı at, daha iyi eşleşsin
             const temizAd = s.trackName.replace(/\s*[\(\[].*?[\)\]]\s*/g, " ").trim();
 
             const url = "https://lrclib.net/api/search?track_name="
@@ -541,8 +683,7 @@
             try {
                 const cevap = await fetch(url);
                 const sonuclar = await cevap.json();
-
-                if (buIstek !== sozIstekNo) return; // bu arada başka şarkıya geçildi
+                if (buIstek !== sozIstekNo) return;
 
                 const bulunan = sonuclar.find(r => r.plainLyrics);
 
@@ -576,7 +717,7 @@
             sozPaneliniGuncelle();
         });
 
-        // 8) Önceki / sonraki / karışık
+        // 9) Önceki / sonraki / karışık
         function kartiCal(kart) {
             if (!kart) return;
             kart.click();
@@ -613,9 +754,9 @@
             karisikBtn.classList.toggle("acik", karisik);
         });
 
-        ses.addEventListener("ended", sonrakiCal);
+        ses.addEventListener("ended", sonrakiCal); // önizleme bitince de sıradakine geç
 
-        // 9) Düğmeler ve Enter tuşu
+        // 10) Düğmeler ve Enter tuşu
         araBtn.addEventListener("click", sarkiAra);
         favBtn.addEventListener("click", favorileriGoster);
         input.addEventListener("keydown", e => {
